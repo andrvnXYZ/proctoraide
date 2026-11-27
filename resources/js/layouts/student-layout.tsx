@@ -86,9 +86,9 @@ function SidebarPanel({ currentUrl, onNavigate }: { currentUrl: string; onNaviga
 
     const learningNavigation: NavigationItem[] = [
         { label: 'Dashboard', href: route('student.dashboard'), icon: LayoutDashboard },
-        { label: 'Courses', icon: BookOpen, comingSoon: true },
-        { label: 'Examinations', icon: ClipboardList, comingSoon: true },
-        { label: 'Attendance', icon: CalendarCheck2, comingSoon: true },
+        { label: 'Courses', href: route('student.courses.index'), icon: BookOpen },
+        { label: 'Examinations', href: route('student.examinations.index'), icon: ClipboardList },
+        { label: 'Attendance', href: route('student.attendance.index'), icon: CalendarCheck2 },
     ];
 
     const accountNavigation: NavigationItem[] = [{ label: 'My profile', href: route('profile.edit'), icon: UserRound }];

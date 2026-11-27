@@ -210,12 +210,12 @@ class StudentEnrollmentTest extends TestCase
         $this->assertSame(0, Enrollment::where('student_id_number', '2024-01005')->count());
     }
 
-    public function test_newly_enrolled_student_can_join_a_matching_ongoing_examination(): void
+    public function test_newly_enrolled_student_can_join_a_matching_scheduled_examination(): void
     {
         $proctor = User::factory()->proctor()->create();
         $student = User::factory()->create(['student_id_number' => '2024-01006']);
 
-        $examination = Examination::factory()->ongoing()->create([
+        $examination = Examination::factory()->create([
             'proctor_id' => (string) $proctor->getKey(),
             'subject' => 'Networking 2',
             'section' => 'BSIT-3A',

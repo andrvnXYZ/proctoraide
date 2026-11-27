@@ -94,18 +94,15 @@ class LoginRequest extends FormRequest
         $identifier = (string) $this->string('identifier');
         $role = (string) $this->string('role');
 
-        $user = User::query()
-            ->where(
-                filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'student_id_number',
-                $identifier,
-            )
-            ->first();
+        $user = $this->findUser($identifier);
 
         $passwordIsValid = $user !== null
             && Hash::check((string) $this->input('password'), (string) $user->getAuthPassword());
 
+        // Administrators sign in with their username and do not pick a public
+        // role on the login form, so the role comparison does not apply to them.
         $roleIsValid = $user !== null
-            && hash_equals(Str::lower((string) $user->role), $role);
+            && ($user->role === User::ROLE_ADMIN || hash_equals(Str::lower((string) $user->role), $role));
 
         if (! $user || ! $passwordIsValid || ! $roleIsValid) {
             RateLimiter::hit($this->throttleKey());
@@ -118,6 +115,26 @@ class LoginRequest extends FormRequest
         Auth::login($user, $this->boolean('remember'));
 
         RateLimiter::clear($this->throttleKey());
+    }
+
+    /**
+     * Resolve the account behind an email address, username, or student ID.
+     */
+    private function findUser(string $identifier): ?User
+    {
+        $column = filter_var($identifier, FILTER_VALIDATE_EMAIL)
+            ? 'email'
+            : 'username';
+
+        $user = User::query()->where($column, $identifier)->first();
+
+        if ($user !== null) {
+            return $user;
+        }
+
+        return $column === 'email'
+            ? null
+            : User::query()->where('student_id_number', $identifier)->first();
     }
 
     /**

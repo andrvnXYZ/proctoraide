@@ -1,4 +1,4 @@
-export type ProctorExaminationStatus = 'scheduled' | 'ongoing' | 'completed';
+export type ProctorExaminationStatus = 'scheduled' | 'ongoing' | 'completed' | 'cancelled';
 
 export interface ProctorExamination {
     id: string;
@@ -13,6 +13,9 @@ export interface ProctorExamination {
     schedule: string;
     status: ProctorExaminationStatus;
     status_label: string;
+    mode: 'online' | 'pen_and_paper';
+    mode_label: string;
+    external_link: string | null;
     access_code: string;
     started_at: string | null;
     ended_at: string | null;
@@ -85,6 +88,19 @@ export interface ReportRow extends ProctorExamination {
     counts: AttendanceCounts;
     recorded: number;
     attendance_rate: number;
+}
+
+export type ParticipantStatus = 'pending' | 'approved';
+
+export interface AttendanceParticipant {
+    id: string;
+    student_id: string;
+    student_name: string;
+    student_id_number: string | null;
+    joined_at: string | null;
+    status: ParticipantStatus;
+    status_label: string;
+    is_approved: boolean;
 }
 
 export interface ProctorFlash {

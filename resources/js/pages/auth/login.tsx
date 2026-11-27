@@ -84,7 +84,7 @@ export default function Login({ status, canResetPassword }: LoginProps) {
 
                 <div className="space-y-1.5">
                     <Label htmlFor="identifier" className="text-[13px] font-medium text-[#294b46]">
-                        Email or student ID number
+                        Email, student ID number, or username
                     </Label>
                     <div className="relative">
                         <UserRound
@@ -103,7 +103,7 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                             disabled={processing}
                             aria-invalid={Boolean(identifierError)}
                             aria-describedby={identifierError ? 'identifier-error' : undefined}
-                            placeholder="you@university.edu or 2024-00001"
+                            placeholder="you@university.edu, 2024-00001, or username"
                             className="h-11 rounded-lg border-[#d7e2de] bg-white pl-10 text-sm text-[#123c37] caret-[#164f48] shadow-none placeholder:text-[#9aaba7] focus-visible:border-[#2d8a7b] focus-visible:ring-[#2d8a7b]/20 focus-visible:ring-offset-white"
                         />
                     </div>

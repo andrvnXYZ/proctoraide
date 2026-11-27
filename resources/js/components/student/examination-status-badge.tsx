@@ -14,9 +14,14 @@ const statusStyles: Record<ExaminationStatus, { label: string; className: string
         pulsing: true,
     },
     completed: {
-        label: 'Completed',
+        label: 'Ended',
         className: 'border-[#dbe7e3] bg-[#eef3f1] text-[#4b625d]',
         dotClassName: 'bg-[#8aa39d]',
+    },
+    cancelled: {
+        label: 'Cancelled',
+        className: 'border-[#f4d1cc] bg-[#fdecea] text-[#a44037]',
+        dotClassName: 'bg-[#c25a4f]',
     },
     missed: {
         label: 'Missed',

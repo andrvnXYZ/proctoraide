@@ -58,6 +58,7 @@ class User extends Authenticatable
         'department',
         'year_level',
         'email',
+        'username',
         'password',
         'role',
         'terms_accepted_at',
@@ -106,6 +107,7 @@ class User extends Authenticatable
         return match ($this->role) {
             self::ROLE_STUDENT => 'student.dashboard',
             self::ROLE_PROCTOR => 'proctor.dashboard',
+            self::ROLE_ADMIN => 'admin.dashboard',
             default => null,
         };
     }

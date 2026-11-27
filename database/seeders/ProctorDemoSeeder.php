@@ -6,6 +6,7 @@ use App\Models\AttendanceRecord;
 use App\Models\Enrollment;
 use App\Models\Examination;
 use App\Models\Incident;
+use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -43,6 +44,10 @@ class ProctorDemoSeeder extends Seeder
         ];
 
         foreach ($roster as [$section, $subject, $names]) {
+            // Subjects offered to the section, so the proctor's session form
+            // can offer them as choices for that section only.
+            Subject::updateOrCreate(['name' => $subject, 'section' => $section]);
+
             foreach ($names as $index => $name) {
                 $student = User::firstOrCreate(
                     ['email' => strtolower(str_replace([' ', '.'], ['.', ''], $name)).'@student.proctoraide.test'],

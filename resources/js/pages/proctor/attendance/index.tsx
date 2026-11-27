@@ -4,15 +4,16 @@ import { EmptyState, Panel } from '@/components/proctor/panel';
 import { Button } from '@/components/ui/button';
 import ProctorLayout from '@/layouts/proctor-layout';
 import { cn } from '@/lib/utils';
-import { type AttendanceStatus, type AttendanceSummaryData, type ProctorExamination } from '@/types/proctor';
+import { type AttendanceParticipant, type AttendanceStatus, type AttendanceSummaryData, type ProctorExamination } from '@/types/proctor';
 import { Head, router, useForm } from '@inertiajs/react';
-import { CalendarCheck2, Check, LoaderCircle } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { CalendarCheck2, Check, LoaderCircle, UserCheck } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 interface AttendanceProps {
     examinations: ProctorExamination[];
     selectedExamination: ProctorExamination | null;
     attendance: AttendanceSummaryData | null;
+    participants: AttendanceParticipant[];
     statusOptions: Array<{ value: AttendanceStatus; label: string }>;
 }
 
@@ -32,10 +33,11 @@ const summaryStyles = [
     { key: 'not_checked' as const, label: 'Not yet checked', className: 'border-[#e2ebe7] bg-[#f7faf9] text-[#6b7f7b]' },
 ];
 
-export default function AttendanceIndex({ examinations, selectedExamination, attendance, statusOptions }: AttendanceProps) {
+export default function AttendanceIndex({ examinations, selectedExamination, attendance, participants, statusOptions }: AttendanceProps) {
     const { data, setData, put, processing, errors, clearErrors } = useForm<{ statuses: Record<string, AttendanceStatus> }>({
         statuses: {},
     });
+    const [approvingId, setApprovingId] = useState<string | null>(null);
 
     useEffect(() => {
         const next: Record<string, AttendanceStatus> = {};
@@ -70,6 +72,25 @@ export default function AttendanceIndex({ examinations, selectedExamination, att
 
     const selectExamination = (id: string) => {
         router.get(route('proctor.attendance.index'), { examination: id }, { preserveScroll: false, preserveState: false });
+    };
+
+    const approveParticipant = (participant: AttendanceParticipant) => {
+        if (!selectedExamination) {
+            return;
+        }
+
+        router.patch(
+            route('proctor.attendance.approve', {
+                examination: selectedExamination.id,
+                participant: participant.id,
+            }),
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setApprovingId(participant.id),
+                onFinish: () => setApprovingId(null),
+            },
+        );
     };
 
     const save = () => {
@@ -136,6 +157,80 @@ export default function AttendanceIndex({ examinations, selectedExamination, att
                                         {selectedExamination.access_code}
                                     </span>
                                 </div>
+                            )}
+                        </Panel>
+
+                        <Panel
+                            title="Session Join Requests"
+                            description="Students who joined with the access code. Approving admits the student and marks attendance present."
+                            action={
+                                <span className="rounded-full bg-[#f1f6f4] px-2.5 py-1 text-[11px] font-semibold text-[#5f7b75]">
+                                    {participants.length} {participants.length === 1 ? 'request' : 'requests'}
+                                </span>
+                            }
+                        >
+                            {participants.length === 0 ? (
+                                <EmptyState
+                                    icon={UserCheck}
+                                    title="No students have joined yet."
+                                    description="Share the access code while the session is scheduled; joined students appear here for approval."
+                                />
+                            ) : (
+                                <ul className="divide-y divide-[#eef3f1]">
+                                    {participants.map((participant) => (
+                                        <li
+                                            key={participant.id}
+                                            className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+                                        >
+                                            <div className="flex min-w-0 items-start gap-3">
+                                                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-[#e7f2ef] text-xs font-bold text-[#1c6b5e]">
+                                                    {participant.student_name
+                                                        .trim()
+                                                        .split(' ')
+                                                        .filter(Boolean)
+                                                        .slice(0, 2)
+                                                        .map((part) => part.charAt(0).toUpperCase())
+                                                        .join('')}
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-semibold text-[#1e3834]">{participant.student_name}</p>
+                                                    <p className="mt-0.5 font-mono text-[11px] text-[#7b8f8a]">
+                                                        {participant.student_id_number ?? 'No student ID'}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                                                <span
+                                                    className={cn(
+                                                        'rounded-full border px-2.5 py-1 text-[11px] font-semibold',
+                                                        participant.is_approved
+                                                            ? 'border-[#c4e6d5] bg-[#f0f9f4] text-[#1b7a52]'
+                                                            : 'border-[#efe0b6] bg-[#fdf8ea] text-[#8a6a1f]',
+                                                    )}
+                                                >
+                                                    {participant.status_label}
+                                                </span>
+
+                                                {!participant.is_approved && (
+                                                    <Button
+                                                        type="button"
+                                                        onClick={() => approveParticipant(participant)}
+                                                        disabled={approvingId === participant.id}
+                                                        className="h-9 gap-2 rounded-lg bg-[#164f48] px-3.5 text-xs font-semibold text-white hover:bg-[#103f39] disabled:opacity-60"
+                                                    >
+                                                        {approvingId === participant.id ? (
+                                                            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                                                        ) : (
+                                                            <Check className="size-4" aria-hidden="true" />
+                                                        )}
+                                                        Approve
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
                             )}
                         </Panel>
 

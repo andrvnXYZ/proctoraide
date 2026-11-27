@@ -12,10 +12,12 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Records a student's join of an ongoing examination session.
+ * Records a student's join of a scheduled examination session.
  *
- * Joining never marks attendance and never starts or ends the session; those
- * remain proctor-only actions (FR-011, FR-016 to FR-021).
+ * A student may join with the access code until the code expires or the
+ * proctor starts the session. Joining creates a pending participant record
+ * and never marks attendance; the proctor admits the student later (FR-011,
+ * FR-016 to FR-021).
  */
 class JoinExaminationController extends Controller
 {
@@ -52,15 +54,23 @@ class JoinExaminationController extends Controller
             ->exists();
 
         if (! $enrolled) {
-            return $this->fail('You are not enrolled in this examination.');
+            return $this->fail("You are not enrolled in {$examination->subject} ({$examination->section}).");
+        }
+
+        if ($examination->isCancelled()) {
+            return $this->fail('This examination has been cancelled.');
         }
 
         if ($examination->isCompleted()) {
             return $this->fail('This examination has already ended.');
         }
 
-        if (! $examination->isOngoing()) {
-            return $this->fail('This examination has not started yet.');
+        if (! $examination->isScheduled()) {
+            return $this->fail('Joining is closed because this examination has already started.');
+        }
+
+        if ($examination->accessCodeHasExpired()) {
+            return $this->fail('This access code has expired.');
         }
 
         $examinationId = (string) $examination->getKey();
@@ -78,10 +88,12 @@ class JoinExaminationController extends Controller
             'examination_title' => $examination->title,
             'subject' => $examination->subject,
             'section' => $examination->section,
+            'status' => ExaminationParticipant::STATUS_PENDING,
             'joined_at' => now(),
         ]);
 
-        return redirect()->back()
+        return redirect()
+            ->route('student.examinations.index')
             ->with('success', 'Successfully joined the examination!')
             ->with('joined_examination', [
                 'title' => $examination->title,

@@ -17,6 +17,11 @@ const statusStyles: Record<ProctorExaminationStatus, { label: string; className:
         className: 'text-[#7b8f8a]',
         dotClassName: 'bg-[#8aa39d]',
     },
+    cancelled: {
+        label: 'Cancelled',
+        className: 'text-[#a44037]',
+        dotClassName: 'bg-[#c25a4f]',
+    },
 };
 
 export default function ExaminationStatusBadge({ status, className }: { status: ProctorExaminationStatus; className?: string }) {

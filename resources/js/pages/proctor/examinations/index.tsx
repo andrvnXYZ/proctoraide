@@ -9,12 +9,13 @@ import { Label } from '@/components/ui/label';
 import ProctorLayout from '@/layouts/proctor-layout';
 import { type ProctorExamination } from '@/types/proctor';
 import { Head, router, useForm } from '@inertiajs/react';
-import { ClipboardList, KeyRound, LoaderCircle, Play, Plus, Square } from 'lucide-react';
+import { ClipboardList, ExternalLink, KeyRound, LoaderCircle, Play, Plus, Square } from 'lucide-react';
 import { FormEventHandler, useEffect, useState } from 'react';
 
 interface ExaminationsProps {
     examinations: ProctorExamination[];
     sections: string[];
+    subjectsBySection: Record<string, string[]>;
     openCreateForm: boolean;
 }
 
@@ -22,6 +23,8 @@ type ExaminationForm = {
     title: string;
     subject: string;
     section: string;
+    mode: 'online' | 'pen_and_paper';
+    external_link: string;
     scheduled_date: string;
     start_time: string;
     end_time: string;
@@ -35,7 +38,7 @@ function today(): string {
     return `${now.getFullYear()}-${month}-${day}`;
 }
 
-export default function ExaminationsIndex({ examinations, sections, openCreateForm }: ExaminationsProps) {
+export default function ExaminationsIndex({ examinations, sections, subjectsBySection, openCreateForm }: ExaminationsProps) {
     const [dialogOpen, setDialogOpen] = useState(openCreateForm);
     const [busyExamination, setBusyExamination] = useState<string | null>(null);
 
@@ -43,10 +46,32 @@ export default function ExaminationsIndex({ examinations, sections, openCreateFo
         title: '',
         subject: '',
         section: '',
+        mode: 'online',
+        external_link: '',
         scheduled_date: today(),
         start_time: '09:00',
         end_time: '10:00',
     });
+
+    const subjectsForSection = data.section !== '' ? (subjectsBySection[data.section] ?? []) : [];
+
+    const changeMode = (value: ExaminationForm['mode']) => {
+        setData('mode', value);
+
+        // A pen-and-paper session is delivered in the room, so it never keeps
+        // a link students could open by mistake.
+        if (value === 'pen_and_paper') {
+            setData('external_link', '');
+        }
+    };
+
+    const changeSection = (value: string) => {
+        setData('section', value);
+
+        if (!(subjectsBySection[value] ?? []).includes(data.subject)) {
+            setData('subject', '');
+        }
+    };
 
     useEffect(() => {
         if (openCreateForm) {
@@ -168,12 +193,25 @@ export default function ExaminationsIndex({ examinations, sections, openCreateFo
                                                         {examination.enrolled_students ?? 0} enrolled student
                                                         {(examination.enrolled_students ?? 0) === 1 ? '' : 's'}
                                                     </p>
+                                                    {examination.external_link && (
+                                                        <a
+                                                            href={examination.external_link}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1c6b5e] hover:underline"
+                                                        >
+                                                            <ExternalLink className="size-3" aria-hidden="true" />
+                                                            Exam link
+                                                        </a>
+                                                    )}
                                                 </td>
                                                 <td className="px-6 py-4 text-[13px] text-[#6b7f7b]">{examination.subject}</td>
                                                 <td className="px-6 py-4 text-[13px] text-[#6b7f7b]">{examination.section}</td>
                                                 <td className="px-6 py-4">
                                                     <p className="text-[13px] font-medium text-[#3c534f]">{examination.time_range}</p>
-                                                    <p className="mt-0.5 text-[11px] text-[#9baba7]">{examination.date_label}</p>
+                                                    <p className="mt-0.5 text-[11px] text-[#9baba7]">
+                                                        {examination.date_label} · {examination.mode_label}
+                                                    </p>
                                                 </td>
                                                 <td className="px-6 py-4">
                                                     <span className="inline-flex items-center gap-1.5 rounded-md border border-[#dbe7e3] bg-[#f6faf8] px-2.5 py-1 font-mono text-[12px] font-semibold tracking-[0.14em] text-[#1f5a51]">
@@ -312,37 +350,89 @@ export default function ExaminationsIndex({ examinations, sections, openCreateFo
 
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div>
-                                <Label htmlFor="subject">Course / Subject</Label>
-                                <Input
-                                    id="subject"
-                                    value={data.subject}
-                                    onChange={(event) => setData('subject', event.target.value)}
-                                    placeholder="Networking 2"
-                                    className="mt-1.5"
-                                    autoComplete="off"
-                                />
-                                <InputError message={errors.subject} className="mt-1.5" />
+                                <Label htmlFor="section">Section</Label>
+                                <select
+                                    id="section"
+                                    value={data.section}
+                                    onChange={(event) => changeSection(event.target.value)}
+                                    className="mt-1.5 h-10 w-full rounded-md border border-[#dbe7e3] bg-white px-2.5 text-sm text-[#3c534f] focus:border-[#2d8a7b] focus:ring-[#2d8a7b]/20"
+                                >
+                                    <option value="">{sections.length === 0 ? 'No sections assigned yet' : 'Select a section'}</option>
+                                    {sections.map((section) => (
+                                        <option key={section} value={section}>
+                                            {section}
+                                        </option>
+                                    ))}
+                                </select>
+                                <InputError message={errors.section} className="mt-1.5" />
                             </div>
 
                             <div>
-                                <Label htmlFor="section">Section</Label>
-                                <Input
-                                    id="section"
-                                    value={data.section}
-                                    onChange={(event) => setData('section', event.target.value)}
-                                    placeholder="BSIT-3A"
-                                    list="proctor-sections"
-                                    className="mt-1.5"
-                                    autoComplete="off"
-                                />
-                                <datalist id="proctor-sections">
-                                    {sections.map((section) => (
-                                        <option key={section} value={section} />
+                                <Label htmlFor="subject">Course / Subject</Label>
+                                <select
+                                    id="subject"
+                                    value={data.subject}
+                                    onChange={(event) => setData('subject', event.target.value)}
+                                    disabled={data.section === '' || subjectsForSection.length === 0}
+                                    className="mt-1.5 h-10 w-full rounded-md border border-[#dbe7e3] bg-white px-2.5 text-sm text-[#3c534f] focus:border-[#2d8a7b] focus:ring-[#2d8a7b]/20 disabled:cursor-not-allowed disabled:bg-[#f4f7f5] disabled:text-[#9baba7]"
+                                >
+                                    <option value="">
+                                        {data.section === '' ? 'Select a section first' : subjectsForSection.length === 0 ? 'No subjects for this section' : 'Select a subject'}
+                                    </option>
+                                    {subjectsForSection.map((subject) => (
+                                        <option key={subject} value={subject}>
+                                            {subject}
+                                        </option>
                                     ))}
-                                </datalist>
-                                <InputError message={errors.section} className="mt-1.5" />
+                                </select>
+                                <InputError message={errors.subject} className="mt-1.5" />
                             </div>
                         </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <Label htmlFor="mode">Examination type</Label>
+                                <select
+                                    id="mode"
+                                    value={data.mode}
+                                    onChange={(event) => changeMode(event.target.value as ExaminationForm['mode'])}
+                                    className="mt-1.5 h-10 w-full rounded-md border border-[#dbe7e3] bg-white px-2.5 text-sm text-[#3c534f] focus:border-[#2d8a7b] focus:ring-[#2d8a7b]/20"
+                                >
+                                    <option value="online">Online exam</option>
+                                    <option value="pen_and_paper">Pen-and-paper</option>
+                                </select>
+                                <InputError message={errors.mode} className="mt-1.5" />
+                            </div>
+
+                            {data.mode === 'online' && (
+                                <div>
+                                    <Label htmlFor="external_link">
+                                        Examination link <span className="text-[#a44037]">*</span>
+                                    </Label>
+                                    <Input
+                                        id="external_link"
+                                        type="url"
+                                        value={data.external_link}
+                                        onChange={(event) => setData('external_link', event.target.value)}
+                                        placeholder="https://forms.gle/..."
+                                        className="mt-1.5"
+                                        autoComplete="off"
+                                        required
+                                    />
+                                    <p className="mt-1 text-[11px] leading-relaxed text-[#93a5a1]">
+                                        Students see this link in the waiting room once you start the session.
+                                    </p>
+                                    <InputError message={errors.external_link} className="mt-1.5" />
+                                </div>
+                            )}
+                        </div>
+
+                        {sections.length === 0 && (
+                            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                                You have no section assigned yet. Ask the administrator to add a subject for your section, and enroll students
+                                in it.
+                            </p>
+                        )}
 
                         <div className="grid gap-4 sm:grid-cols-3">
                             <div>

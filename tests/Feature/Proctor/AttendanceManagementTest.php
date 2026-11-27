@@ -5,6 +5,7 @@ namespace Tests\Feature\Proctor;
 use App\Models\AttendanceRecord;
 use App\Models\Enrollment;
 use App\Models\Examination;
+use App\Models\ExaminationParticipant;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\RefreshMongoDatabase;
@@ -174,6 +175,181 @@ class AttendanceManagementTest extends TestCase
                 ->component('proctor/students/index')
                 ->has('students', 1)
                 ->where('students.0.student_name', 'Maria Santos'));
+    }
+
+    public function test_proctor_can_approve_a_joined_student_and_mark_attendance_present(): void
+    {
+        $proctor = User::factory()->proctor()->create();
+        $proctorId = (string) $proctor->getKey();
+        $student = User::factory()->create();
+
+        $examination = Examination::factory()->create([
+            'proctor_id' => $proctorId,
+            'subject' => 'Networking 2',
+            'section' => 'BSIT-3A',
+        ]);
+
+        $enrollment = Enrollment::factory()->create([
+            'proctor_id' => $proctorId,
+            'student_id' => (string) $student->getKey(),
+            'subject' => 'Networking 2',
+            'section' => 'BSIT-3A',
+        ]);
+
+        $participant = ExaminationParticipant::create([
+            'examination_id' => (string) $examination->getKey(),
+            'proctor_id' => $proctorId,
+            'student_id' => (string) $student->getKey(),
+            'student_name' => $enrollment->student_name,
+            'student_id_number' => $enrollment->student_id_number,
+            'examination_title' => $examination->title,
+            'subject' => $examination->subject,
+            'section' => $examination->section,
+            'status' => ExaminationParticipant::STATUS_PENDING,
+            'joined_at' => now(),
+        ]);
+
+        $this->actingAs($proctor)
+            ->patch(route('proctor.attendance.approve', [$examination, (string) $participant->getKey()]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $participant->refresh();
+
+        $this->assertTrue($participant->isApproved());
+        $this->assertNotNull($participant->approved_at);
+        $this->assertSame($proctorId, (string) $participant->approved_by);
+
+        $this->assertDatabaseHas('attendance_records', [
+            'examination_id' => (string) $examination->getKey(),
+            'enrollment_id' => (string) $enrollment->getKey(),
+            'status' => 'present',
+        ]);
+    }
+
+    public function test_another_proctor_cannot_approve_a_join_request(): void
+    {
+        $owner = User::factory()->proctor()->create();
+        $other = User::factory()->proctor()->create();
+
+        $examination = Examination::factory()->create([
+            'proctor_id' => (string) $owner->getKey(),
+            'section' => 'BSIT-3A',
+        ]);
+
+        $participant = ExaminationParticipant::create([
+            'examination_id' => (string) $examination->getKey(),
+            'proctor_id' => (string) $owner->getKey(),
+            'student_id' => 'student-1',
+            'student_name' => 'Maria Santos',
+            'examination_title' => $examination->title,
+            'subject' => $examination->subject,
+            'section' => $examination->section,
+            'status' => ExaminationParticipant::STATUS_PENDING,
+            'joined_at' => now(),
+        ]);
+
+        $this->actingAs($other)
+            ->patch(route('proctor.attendance.approve', [$examination, (string) $participant->getKey()]))
+            ->assertForbidden();
+
+        $this->assertFalse($participant->refresh()->isApproved());
+        $this->assertSame(0, AttendanceRecord::count());
+    }
+
+    public function test_a_join_request_without_an_enrollment_cannot_be_approved(): void
+    {
+        $proctor = User::factory()->proctor()->create();
+        $proctorId = (string) $proctor->getKey();
+
+        $examination = Examination::factory()->create([
+            'proctor_id' => $proctorId,
+            'section' => 'BSIT-3A',
+        ]);
+
+        $participant = ExaminationParticipant::create([
+            'examination_id' => (string) $examination->getKey(),
+            'proctor_id' => $proctorId,
+            'student_id' => 'not-enrolled',
+            'student_name' => 'Carlo Mendoza',
+            'examination_title' => $examination->title,
+            'subject' => $examination->subject,
+            'section' => $examination->section,
+            'status' => ExaminationParticipant::STATUS_PENDING,
+            'joined_at' => now(),
+        ]);
+
+        $this->actingAs($proctor)
+            ->patch(route('proctor.attendance.approve', [$examination, (string) $participant->getKey()]))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertFalse($participant->refresh()->isApproved());
+        $this->assertSame(0, AttendanceRecord::count());
+    }
+
+    public function test_a_join_request_cannot_be_approved_after_the_examination_ended(): void
+    {
+        $proctor = User::factory()->proctor()->create();
+        $proctorId = (string) $proctor->getKey();
+
+        $examination = Examination::factory()->completed()->create([
+            'proctor_id' => $proctorId,
+            'section' => 'BSIT-3A',
+        ]);
+
+        $participant = ExaminationParticipant::create([
+            'examination_id' => (string) $examination->getKey(),
+            'proctor_id' => $proctorId,
+            'student_id' => 'student-1',
+            'student_name' => 'Maria Santos',
+            'examination_title' => $examination->title,
+            'subject' => $examination->subject,
+            'section' => $examination->section,
+            'status' => ExaminationParticipant::STATUS_PENDING,
+            'joined_at' => now(),
+        ]);
+
+        $this->actingAs($proctor)
+            ->patch(route('proctor.attendance.approve', [$examination, (string) $participant->getKey()]))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertFalse($participant->refresh()->isApproved());
+        $this->assertSame(0, AttendanceRecord::count());
+    }
+
+    public function test_attendance_page_lists_join_requests_for_the_selected_examination(): void
+    {
+        $proctor = User::factory()->proctor()->create();
+        $proctorId = (string) $proctor->getKey();
+
+        $examination = Examination::factory()->create([
+            'proctor_id' => $proctorId,
+            'section' => 'BSIT-3A',
+        ]);
+
+        ExaminationParticipant::create([
+            'examination_id' => (string) $examination->getKey(),
+            'proctor_id' => $proctorId,
+            'student_id' => 'student-1',
+            'student_name' => 'Maria Santos',
+            'student_id_number' => '2024-00001',
+            'examination_title' => $examination->title,
+            'subject' => $examination->subject,
+            'section' => $examination->section,
+            'status' => ExaminationParticipant::STATUS_PENDING,
+            'joined_at' => now(),
+        ]);
+
+        $this->actingAs($proctor)
+            ->get(route('proctor.attendance.index', ['examination' => (string) $examination->getKey()]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('participants', 1)
+                ->where('participants.0.student_name', 'Maria Santos')
+                ->where('participants.0.status', 'pending')
+                ->where('participants.0.is_approved', false));
     }
 
     public function test_attendance_page_accepts_only_one_of_its_own_examinations(): void

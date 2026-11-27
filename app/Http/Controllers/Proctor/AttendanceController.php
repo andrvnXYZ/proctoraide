@@ -8,6 +8,7 @@ use App\Http\Requests\Proctor\UpdateAttendanceRequest;
 use App\Models\AttendanceRecord;
 use App\Models\Enrollment;
 use App\Models\Examination;
+use App\Models\ExaminationParticipant;
 use App\Support\AttendanceSummary;
 use App\Support\ExaminationPresenter;
 use Illuminate\Http\RedirectResponse;
@@ -48,6 +49,7 @@ class AttendanceController extends Controller
                 ->values(),
             'selectedExamination' => $selected ? ExaminationPresenter::toArray($selected) : null,
             'attendance' => $selected ? AttendanceSummary::forExamination($selected, $proctorId) : null,
+            'participants' => $selected ? $this->participantsFor($selected) : [],
             'statusOptions' => [
                 ['value' => AttendanceRecord::STATUS_PRESENT, 'label' => 'Present'],
                 ['value' => AttendanceRecord::STATUS_LATE, 'label' => 'Late'],
@@ -56,6 +58,60 @@ class AttendanceController extends Controller
                 ['value' => 'not_checked', 'label' => 'Not yet checked'],
             ],
         ]);
+    }
+
+    /**
+     * Admit a student who joined the session and mark their attendance present.
+     */
+    public function approve(Request $request, Examination $examination, string $participant): RedirectResponse
+    {
+        $this->authorizeExamination($request, $examination);
+
+        $participantModel = ExaminationParticipant::find($participant);
+
+        if ($participantModel === null || (string) $participantModel->examination_id !== (string) $examination->getKey()) {
+            abort(404);
+        }
+
+        if ($examination->isCompleted()) {
+            return back()->with('error', 'Attendance cannot be approved after the examination has ended.');
+        }
+
+        $proctorId = (string) $request->user()->getKey();
+
+        $enrollment = Enrollment::where('student_id', (string) $participantModel->student_id)
+            ->where('proctor_id', $proctorId)
+            ->where('subject', $examination->subject)
+            ->where('section', $examination->section)
+            ->first();
+
+        if ($enrollment === null) {
+            return back()->with('error', 'That student has no enrollment for this examination section.');
+        }
+
+        $participantModel->forceFill([
+            'status' => ExaminationParticipant::STATUS_APPROVED,
+            'approved_at' => now(),
+            'approved_by' => $proctorId,
+        ])->save();
+
+        AttendanceRecord::updateOrCreate(
+            [
+                'examination_id' => (string) $examination->getKey(),
+                'enrollment_id' => (string) $enrollment->getKey(),
+            ],
+            [
+                'proctor_id' => $proctorId,
+                'student_id' => (string) $enrollment->student_id,
+                'student_name' => $enrollment->student_name,
+                'student_id_number' => $enrollment->student_id_number,
+                'status' => AttendanceRecord::STATUS_PRESENT,
+                'recorded_by' => $proctorId,
+                'recorded_at' => now(),
+            ],
+        );
+
+        return back()->with('success', "{$participantModel->student_name} has been admitted and marked present.");
     }
 
     public function update(UpdateAttendanceRequest $request, Examination $examination): RedirectResponse
@@ -112,5 +168,27 @@ class AttendanceController extends Controller
         return redirect()
             ->route('proctor.attendance.index', ['examination' => (string) $examination->getKey()])
             ->with('success', 'Attendance saved.');
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function participantsFor(Examination $examination): array
+    {
+        return ExaminationParticipant::where('examination_id', (string) $examination->getKey())
+            ->orderBy('joined_at')
+            ->get()
+            ->map(fn (ExaminationParticipant $participant) => [
+                'id' => (string) $participant->getKey(),
+                'student_id' => (string) $participant->student_id,
+                'student_name' => $participant->student_name,
+                'student_id_number' => $participant->student_id_number,
+                'joined_at' => $participant->joined_at?->toIso8601String(),
+                'status' => $participant->status,
+                'status_label' => $participant->statusLabel(),
+                'is_approved' => $participant->isApproved(),
+            ])
+            ->values()
+            ->all();
     }
 }

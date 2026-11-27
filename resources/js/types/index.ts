@@ -32,6 +32,7 @@ export interface User {
     id: number;
     name: string;
     email: string;
+    username?: string | null;
     avatar?: string;
     role?: string;
     first_name?: string | null;
